@@ -1,0 +1,9 @@
+# Local development values for step 04. Copy this file to .dev.vars and fill in
+# real values. .dev.vars is ignored by Git; never commit real secrets.
+
+# Random 32-byte secret used to sign sessions and tokens.
+# Generate one with: npx @better-auth/cli secret
+BETTER_AUTH_SECRET=replace-with-a-random-32-byte-secret
+
+# Base URL of the Worker. Use the deployed https URL in production.
+BETTER_AUTH_URL=http://localhost:8788

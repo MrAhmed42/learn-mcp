@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-04",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-27",
+  // `@modelcontextprotocol/core` imports `zod/v4` while `better-auth` imports
+  // `zod`. Left alone, esbuild bundles both entry points and can run the MCP
+  // schema module before Zod's lazy class is initialised, crashing the Worker
+  // at startup with "ZodLazy is not a constructor". Point both specifiers at
+  // the same CommonJS build so exactly one zod module is bundled.
+  "alias": {
+    "zod": "./node_modules/zod/index.cjs",
+    "zod/v4": "./node_modules/zod/index.cjs"
+  },
+  "kv_namespaces": [
+    { "binding": "NOTES", "id": "7c1bd626ece34569b3d91dfe127d8033" }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-04-auth",
+      "database_id": "a2aef8b2-6506-472a-a2ad-0a63503567fd",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
+
