@@ -1,0 +1,36 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "learn-mcp-step-06",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-04",
+	// `@modelcontextprotocol/core` imports `zod/v4` while `better-auth` imports
+	// `zod`. Left alone, esbuild bundles both entry points and can run the MCP
+	// schema module before Zod's lazy class is initialised, crashing the Worker
+	// at startup with "ZodLazy is not a constructor". Point both specifiers at
+	// the same CommonJS build so exactly one zod module is bundled.
+	"alias": {
+		"zod": "./node_modules/zod/index.cjs",
+		"zod/v4": "./node_modules/zod/index.cjs"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			// Create this database with `wrangler d1 create learn-mcp-step-06-auth`
+			// and paste the returned UUID here.
+			"database_name": "learn-mcp-step-06-auth",
+			"database_id": "f58ee45d-190b-4d2c-a912-ff517e1f2396"
+		}
+	],
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			// Create this configuration with `wrangler hyperdrive create
+			// learn-mcp-step-06 --connection-string="<production branch URL>"`
+			// and paste the returned ID here. Then turn query caching off with
+			// `wrangler hyperdrive update <id> --caching-disabled`: the cache
+			// does not see `app.tenant_id`, so it must not serve one company's
+			// rows to another.
+			"id": "534b657e19e94fd785e38f159c9f1b79"
+		}
+	]
+}
