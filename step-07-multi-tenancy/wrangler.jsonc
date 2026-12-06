@@ -1,0 +1,56 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "learn-mcp-step-07",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-05",
+	// `@modelcontextprotocol/core` imports `zod/v4` while `better-auth` imports
+	// `zod`. Left alone, esbuild bundles both entry points and can run the MCP
+	// schema module before Zod's lazy class is initialised, crashing the Worker
+	// at startup with "ZodLazy is not a constructor". Point both specifiers at
+	// the same CommonJS build so exactly one zod module is bundled.
+	"alias": {
+		"zod": "./node_modules/zod/index.cjs",
+		"zod/v4": "./node_modules/zod/index.cjs"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			// Create this database with `wrangler d1 create learn-mcp-step-07-auth`
+			// and paste the returned UUID here. It stores Better Auth records and
+			// the tenant registry only; business rows live in Neon.
+			"database_name": "learn-mcp-step-07-auth",
+			"database_id": "71228bbd-1a46-45f4-8e18-b304b7ed2dc4"
+		}
+	],
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			// Shared-tier Neon branch (step-07). Create this configuration with
+			// `wrangler hyperdrive create learn-mcp-step-07 --connection-string="<step-07 connector URL>"`
+			// and paste the returned ID here. Then turn query caching off with
+			// `wrangler hyperdrive update <id> --caching-disabled`: the cache
+			// does not see `app.tenant_id`, so it must not serve one company's
+			// rows to another.
+			"id": "dc578d2f716f4297aeeee0d5c3968e02"
+		},
+		{
+			"binding": "HYPERDRIVE_ENTERPRISE",
+			// Dedicated Neon database for the enterprise tier. Create a second
+			// Hyperdrive configuration pointed at that database and paste its ID
+			// here. It uses the same numbered migrations and the same forced
+			// row-level security as the shared database.
+			"id": "3598806c68cf4cee9fabc0e8a9b17e6f"
+		}
+	],
+	"kv_namespaces": [
+		{
+			"binding": "TENANT_KV",
+			// Per-company settings are cached under org:<orgId>:settings so one
+			// company's cached answer can never be served to another. Create this
+			// namespace with `wrangler kv namespace create TENANT_KV` and paste
+			// the returned id here.
+			"id": "58b528b52f9e487aa0c0c86912fd0462",
+			"remote": true
+		}
+	]
+}
