@@ -1,0 +1,62 @@
+name: Step 08 retrieval eval
+
+on:
+  push:
+    paths:
+      - "step-08-semantic-search-pgvector/**"
+      - ".github/workflows/step-08-retrieval.yml"
+  pull_request:
+    paths:
+      - "step-08-semantic-search-pgvector/**"
+      - ".github/workflows/step-08-retrieval.yml"
+  workflow_dispatch:
+
+jobs:
+  retrieval:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-08-semantic-search-pgvector
+    env:
+      USE_TEST_EMBEDDER: "true"
+      COMPANY_B_TIER: ${{ vars.COMPANY_B_TIER || 'enterprise' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-08-semantic-search-pgvector/package-lock.json
+
+      - run: npm ci
+
+      - run: npm run typecheck
+
+      - run: npm test
+
+      # Use a dedicated CI Neon branch, never the learner's live branch. The
+      # workflow migrates and reseeds that branch, then measures retrieval with
+      # the deterministic test embedder so no Workers AI network call is needed.
+      - name: Apply Neon migrations
+        run: npm run db:migrate:all
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ENTERPRISE_DATABASE_URL: ${{ secrets.ENTERPRISE_DATABASE_URL }}
+
+      - name: Load policy passages and product vectors
+        run: npm run embed -- --org-a "$POLICY_ORG_A" --org-b "$POLICY_ORG_B"
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ENTERPRISE_DATABASE_URL: ${{ secrets.ENTERPRISE_DATABASE_URL }}
+          POLICY_ORG_A: ${{ secrets.POLICY_ORG_A }}
+          POLICY_ORG_B: ${{ secrets.POLICY_ORG_B }}
+
+      - name: Measure retrieval
+        run: npm run eval:retrieval -- --min-found 1 --min-abstain 1
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ENTERPRISE_DATABASE_URL: ${{ secrets.ENTERPRISE_DATABASE_URL }}
+          POLICY_ORG_A: ${{ secrets.POLICY_ORG_A }}
+          POLICY_ORG_B: ${{ secrets.POLICY_ORG_B }}
