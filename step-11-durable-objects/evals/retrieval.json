@@ -1,0 +1,82 @@
+{
+  "description": "Retrieval eval for Stockroom step 08. Answerable questions must cite the expected document+line in top 3; off-topic questions must abstain.",
+  "thresholds": {
+    "foundInTop3": 0.8,
+    "abstention": 1.0
+  },
+  "cases": [
+    {
+      "id": "a-discount",
+      "org": "company-a",
+      "question": "How much of a discount can I give a customer without getting approval?",
+      "expected": { "document": "Company A Sales Policy", "line": 1 }
+    },
+    {
+      "id": "a-returns",
+      "org": "company-a",
+      "question": "Can a customer return an opened item they bought?",
+      "expected": { "document": "Company A Sales Policy", "line": 2 }
+    },
+    {
+      "id": "a-credit",
+      "org": "company-a",
+      "question": "When is an invoice due and when do we put an account on hold?",
+      "expected": { "document": "Company A Sales Policy", "line": 3 }
+    },
+    {
+      "id": "a-cold-storage",
+      "org": "company-a",
+      "question": "How cold do we need to keep vaccines during shipping and storage?",
+      "expected": { "document": "Company A Sales Policy", "line": 4 }
+    },
+    {
+      "id": "a-discount-approval",
+      "org": "company-a",
+      "question": "Do I need a manager to approve a price markdown above the normal limit?",
+      "expected": { "document": "Company A Sales Policy", "line": 1 }
+    },
+    {
+      "id": "a-offtopic",
+      "org": "company-a",
+      "question": "Which delivery van model gets the best gas mileage for our fleet?",
+      "abstain": true
+    },
+
+    {
+      "id": "b-discount",
+      "org": "company-b",
+      "question": "What's the maximum discount I can offer before I need manager approval?",
+      "expected": { "document": "Company B Sales Policy", "line": 1 }
+    },
+    {
+      "id": "b-returns",
+      "org": "company-b",
+      "question": "What is the return policy for items a customer already opened?",
+      "expected": { "document": "Company B Sales Policy", "line": 2 }
+    },
+    {
+      "id": "b-credit",
+      "org": "company-b",
+      "question": "What are the payment terms and when is an overdue account put on hold?",
+      "expected": { "document": "Company B Sales Policy", "line": 3 }
+    },
+    {
+      "id": "b-cold-storage",
+      "org": "company-b",
+      "question": "What temperature do cold-chain medicines need to stay at?",
+      "expected": { "document": "Company B Sales Policy", "line": 4 }
+    },
+    {
+      "id": "b-refund-window",
+      "org": "company-b",
+      "question": "How many days does a customer have to bring back an unopened item with a receipt?",
+      "expected": { "document": "Company B Sales Policy", "line": 2 }
+    },
+    {
+      "id": "b-offtopic",
+      "org": "company-b",
+      "question": "Who won the local football championship last year?",
+      "abstain": true
+    }
+  ]
+}

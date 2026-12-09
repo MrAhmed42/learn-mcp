@@ -1,0 +1,56 @@
+{
+    "name": "learn-mcp-step-11",
+    "private": true,
+    "version": "0.1.0",
+    "type": "module",
+    "engines": {
+        "node": ">=20"
+    },
+    "scripts": {
+        "build:widgets": "node scripts/build-widgets.mjs",
+        "dev": "npm run build:widgets && wrangler dev",
+        "test": "npm run build:widgets && vitest run",
+        "deploy": "npm run build:widgets && wrangler deploy",
+        "typecheck": "npm run build:widgets && wrangler types && tsc",
+        "auth:generate": "node --experimental-strip-types scripts/generate-auth-schema.mjs",
+        "db:migrate": "node --experimental-strip-types scripts/migrate.ts",
+        "db:migrate:all": "node --experimental-strip-types scripts/migrate.ts --all",
+        "db:seed": "node --experimental-strip-types scripts/seed.ts",
+        "embed": "node --experimental-strip-types scripts/embed.ts",
+        "eval:retrieval": "node --experimental-strip-types scripts/eval-retrieval.ts",
+        "explain:retrieval": "node --experimental-strip-types scripts/explain-retrieval.ts",
+        "db:seed:company": "node --experimental-strip-types scripts/seed.ts"
+    },
+    "dependencies": {
+        "@better-auth/cimd": "^1.7.29",
+        "@better-auth/mcp": "1.7.29",
+        "@better-auth/oauth-provider": "1.7.29",
+        "@better-auth/sso": "1.7.29",
+        "@modelcontextprotocol/client": "^2.4.0",
+        "@modelcontextprotocol/ext-apps": "^2.0.4",
+        "@modelcontextprotocol/server": "2.4.0",
+        "@neondatabase/serverless": "1.2.2",
+        "agents": "0.34.1",
+        "better-auth": "1.7.29",
+        "drizzle-orm": "0.45.4",
+        "pg": "8.23.1",
+        "zod": "4.6.7"
+    },
+    "devDependencies": {
+        "@cloudflare/vitest-plugin": "1.10.3",
+        "@types/node": "26.6.11",
+        "@types/pg": "8.23.1",
+        "@types/react": "^19.3.3",
+        "@types/react-dom": "^19.3.0",
+        "esbuild": "^0.28.2",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1",
+        "typescript": "7.0.2",
+        "vite": "^7.3.8",
+        "vitest": "5.1.2",
+        "wrangler": "4.171.0"
+    },
+    "overrides": {
+        "zod": "4.6.7"
+    }
+}
