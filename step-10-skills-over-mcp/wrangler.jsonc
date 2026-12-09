@@ -1,0 +1,56 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "learn-mcp-step-10",
+	"main": "src/index.ts",
+	// Workers AI provides bge-m3, the embeddings model the Worker calls to turn
+	// passages, product descriptions and questions into 1,024-number vectors.
+	"ai": {
+		"binding": "AI",
+		"remote": true
+	},
+	"compatibility_date": "2026-12-05",
+	"vars": {
+		// Public base URL for this Worker's Better Auth endpoints (not a secret).
+		// `resolveBaseUrl` falls back to the request origin, but organization
+		// tools throw "not configured" without BETTER_AUTH_URL, so keep it here
+		// rather than passing it to a single `wrangler deploy --var` invocation.
+		"BETTER_AUTH_URL": "https://learn-mcp-step-10.mrahmed42.workers.dev"
+	},
+	// `@modelcontextprotocol/core` imports `zod/v4` while `better-auth` imports
+	// `zod`. Left alone, esbuild bundles both entry points and can run the MCP
+	// schema module before Zod's lazy class is initialised, crashing the Worker
+	// at startup with "ZodLazy is not a constructor". Point both specifiers at
+	// the same CommonJS build so exactly one zod module is bundled.
+	"alias": {
+		"zod": "./node_modules/zod/index.cjs",
+		"zod/v4": "./node_modules/zod/index.cjs"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			// Shared Better Auth + tenant registry database.
+			"database_name": "learn-mcp-step-07-auth",
+			"database_id": "71228bbd-1a46-45f4-8e18-b304b7ed2dc4"
+		}
+	],
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			// Shared-tier Neon branch (step-08) with query caching disabled.
+			"id": "bd7a90309d424dfab9b89f212b3b84c4"
+		},
+		{
+			"binding": "HYPERDRIVE_ENTERPRISE",
+			// Enterprise-tier Neon branch (step-08-enterprise) with query caching disabled.
+			"id": "e8376243fe1446879e9ae686bafe6206"
+		}
+	],
+	"kv_namespaces": [
+		{
+			"binding": "TENANT_KV",
+			// Per-company settings cache under org:<orgId>:settings.
+			"id": "58b528b52f9e487aa0c0c86912fd0462",
+			"remote": true
+		}
+	]
+}
