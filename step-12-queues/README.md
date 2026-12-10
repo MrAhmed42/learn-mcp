@@ -95,6 +95,32 @@ Read the Cloudflare Queues docs (https://developers.cloudflare.com/queues/) and 
 Give me the Wrangler commands to create an order-imports queue and an order-imports-dlq dead-letter queue. Bind order-imports to this Worker as both producer and consumer, with sensible batch size, retries and the dead-letter queue, and explain each setting.
 ```
 
+Create the queues once per Cloudflare account. The dead-letter queue has no consumer, so it exists only to hold messages that failed every retry:
+
+```bash
+npx wrangler queues create order-imports
+npx wrangler queues create order-imports-dlq
+```
+
+Then add the bindings in `wrangler.jsonc`. The producer binds `ORDER_IMPORTS` to `order-imports`; the consumer reads `order-imports` in batches of up to 10 (waiting at most 5 seconds for a full batch), retries a failing message 3 times, and then sends it to `order-imports-dlq`:
+
+```jsonc
+"queues": {
+  "producers": [
+    { "binding": "ORDER_IMPORTS", "queue": "order-imports" }
+  ],
+  "consumers": [
+    {
+      "queue": "order-imports",
+      "max_batch_size": 10,
+      "max_batch_timeout": 5,
+      "max_retries": 3,
+      "dead_letter_queue": "order-imports-dlq"
+    }
+  ]
+}
+```
+
 **4. Send work from a tool.**
 
 ```text
