@@ -1,0 +1,434 @@
+import type { CallToolResult } from "@modelcontextprotocol/server";
+import { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
+import { withTenant, type DatabaseEnv } from "./db";
+import {
+  APPROVAL_EVENT_TYPE,
+  type GenerateSalesReportParams,
+} from "./generate-sales-report-workflow";
+import { getMemberRole } from "./generate-sales-report-workflow";
+import type { ResolvedTenant } from "./tenant";
+import { createTenantEnvelope } from "./tenant";
+
+export const startSalesReportInputSchema = z.strictObject({
+  year: z.number().int().min(1900).max(2100),
+});
+
+export const getReportStatusInputSchema = z.strictObject({
+  reportId: z.string().min(1).max(128),
+});
+
+export const approveReportInputSchema = z.strictObject({
+  reportId: z.string().min(1).max(128),
+});
+
+const startSalesReportOutputSchema = z.object({
+  reportId: z.string(),
+  runId: z.string(),
+  status: z.literal("running"),
+  year: z.number().int(),
+  periodStart: z.string(),
+  periodEnd: z.string(),
+});
+
+const computedTotalsSchema = z.object({
+  orderLineCount: z.number().int(),
+  orderCount: z.number().int(),
+  grandTotal: z.number(),
+  monthlyTotals: z.array(z.object({ month: z.string(), total: z.number() })),
+  productTotals: z.array(
+    z.object({
+      productId: z.string(),
+      productName: z.string(),
+      quantity: z.number().int(),
+      total: z.number(),
+    }),
+  ),
+  customerTotals: z.array(
+    z.object({
+      customerId: z.string(),
+      customerName: z.string(),
+      total: z.number(),
+    }),
+  ),
+});
+
+const salesReportDocumentSchema = z.object({
+  reportId: z.string(),
+  title: z.string(),
+  year: z.number().int(),
+  periodStart: z.string(),
+  periodEnd: z.string(),
+  currency: z.string(),
+}).extend(computedTotalsSchema.shape);
+
+const getReportStatusOutputSchema = z.object({
+  reportId: z.string(),
+  status: z.enum(["running", "waiting_for_approval", "published", "refused", "errored"]),
+  currentStep: z.string(),
+  isFinished: z.boolean(),
+  year: z.number().int(),
+  periodStart: z.string(),
+  periodEnd: z.string(),
+  title: z.string(),
+  summary: z.string().nullable(),
+  report: salesReportDocumentSchema.nullable(),
+  grandTotal: z.number(),
+  currency: z.string(),
+  error: z.string().nullable(),
+  refusalReason: z.string().nullable(),
+  approvedByUserId: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  publishedAt: z.string().nullable(),
+});
+
+const approveReportOutputSchema = z.object({
+  reportId: z.string(),
+  accepted: z.boolean(),
+  status: z.literal("approval_sent"),
+  eventType: z.literal(APPROVAL_EVENT_TYPE),
+});
+
+export interface ReportToolsEnv extends DatabaseEnv {
+  DB: D1Database;
+  GENERATE_SALES_REPORT?: Workflow;
+}
+
+function toolError(message: string): CallToolResult {
+  return { isError: true, content: [{ type: "text", text: message }] };
+}
+
+function ok(payload: Record<string, unknown>): CallToolResult {
+  return {
+    content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+    structuredContent: payload,
+  };
+}
+
+function databaseError(error: unknown): CallToolResult {
+  console.error(
+    "Sales report error",
+    error instanceof Error ? error.name : "UnknownError",
+  );
+  return toolError(
+    "The sales report operation failed. Try again; if it keeps failing, check the Neon migration and Cloudflare Workflows binding.",
+  );
+}
+
+function asString(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function nullableString(value: unknown): string | null {
+  const text = asString(value);
+  return text === "" ? null : text;
+}
+
+function asNumber(value: unknown): number {
+  const numeric = typeof value === "number" ? value : Number(value ?? 0);
+  return Number.isFinite(numeric) ? numeric : 0;
+}
+
+function timestamp(value: unknown): string | null {
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === "string" && value !== "") return value;
+  return null;
+}
+
+function dateOnly(value: unknown): string {
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  return asString(value).slice(0, 10);
+}
+
+function noReport(reportId: string): CallToolResult {
+  return toolError(
+    `No report with ID "${reportId}" was found for this company. Check the reportId returned by start_sales_report.`,
+  );
+}
+
+async function memberRole(
+  env: ReportToolsEnv,
+  orgId: string,
+  userId: string,
+): Promise<string | null> {
+  return getMemberRole(env, orgId, userId);
+}
+
+export function registerReportTools(
+  server: McpServer,
+  env: ReportToolsEnv,
+  tenant: ResolvedTenant,
+): void {
+  server.registerTool(
+    "start_sales_report",
+    {
+      title: "Start a durable year-end sales report",
+      description:
+        "Starts a durable Cloudflare Workflow that reads one year of the signed-in company's orders in pages, computes totals by month, product and customer, saves a report, then waits for an admin's approval before publishing. Returns a reportId immediately. No company or user ID can be supplied.",
+      inputSchema: startSalesReportInputSchema,
+      outputSchema: startSalesReportOutputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ year }) => {
+      const workflow = env.GENERATE_SALES_REPORT;
+      if (!workflow) {
+        return toolError(
+          "The GENERATE_SALES_REPORT Workflow binding is not configured. Add it in wrangler.jsonc and try again.",
+        );
+      }
+
+      let starterRole: string | null;
+      try {
+        starterRole = await memberRole(env, tenant.orgId, tenant.userId);
+      } catch {
+        return toolError(
+          "Could not re-check your company membership. Try again; if it keeps failing, check the D1 auth tables.",
+        );
+      }
+      if (starterRole === null) {
+        return toolError(
+          "403 Forbidden: your company membership is no longer active.",
+        );
+      }
+
+      let currency = "USD";
+      try {
+        currency = await withTenant(tenant, env, async (db) => {
+          const rows = await db.query(
+            `SELECT currency FROM app.company_settings WHERE org_id = $1 LIMIT 1`,
+            [tenant.orgId],
+          );
+          const value = asString(rows[0]?.currency).trim().toUpperCase();
+          return /^[A-Z]{3}$/.test(value) ? value : "USD";
+        });
+      } catch (error) {
+        return databaseError(error);
+      }
+
+      const reportId = `report-${crypto.randomUUID()}`;
+      const periodStart = `${year}-01-01`;
+      const periodEnd = `${year}-12-31`;
+      const periodEndExclusive = `${year + 1}-01-01`;
+      const params: GenerateSalesReportParams = {
+        envelope: createTenantEnvelope(tenant, crypto.randomUUID()),
+        reportId,
+        year,
+        periodStart,
+        periodEnd,
+        periodEndExclusive,
+        title: `${year} Sales Report`,
+        currency,
+      };
+
+      try {
+        await workflow.create({ id: reportId, params });
+      } catch (error) {
+        console.error(
+          "Could not start generate_sales_report",
+          error instanceof Error ? error.name : "UnknownError",
+        );
+        return toolError(
+          "The sales report Workflow could not be started. Check the GENERATE_SALES_REPORT binding and try again.",
+        );
+      }
+
+      const payload = {
+        reportId,
+        runId: reportId,
+        status: "running" as const,
+        year,
+        periodStart,
+        periodEnd,
+      };
+      return ok(payload);
+    },
+  );
+
+  server.registerTool(
+    "get_report_status",
+    {
+      title: "Check a durable sales report",
+      description:
+        "Returns one report run in the signed-in user's company: currentStep, status, any error or refusal, and when published a short summary and full report. Read-only. Runs belonging to another company return not found. Call with the reportId returned by start_sales_report.",
+      inputSchema: getReportStatusInputSchema,
+      outputSchema: getReportStatusOutputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ reportId: rawReportId }) => {
+      const reportId = rawReportId.trim();
+      if (reportId === "") return noReport(reportId);
+
+      let row: Record<string, unknown> | null;
+      try {
+        row = await withTenant(tenant, env, async (db) => {
+          const rows = await db.query(
+            `SELECT org_id, report_id, user_id, year, period_start, period_end,
+                    title, status, current_step, summary, report, grand_total,
+                    currency, error, refusal_reason, approved_by_user_id,
+                    created_at, updated_at, published_at
+               FROM sales.reports
+              WHERE org_id = $1 AND report_id = $2
+              LIMIT 1`,
+            [tenant.orgId, reportId],
+          );
+          return rows[0] ?? null;
+        });
+      } catch (error) {
+        return databaseError(error);
+      }
+
+      if (!row) return noReport(reportId);
+
+      const status = asString(row.status);
+      const isFinished = status === "published" || status === "refused" || status === "errored";
+      const payload = {
+        reportId: asString(row.report_id) || reportId,
+        status,
+        currentStep: asString(row.current_step) || "unknown",
+        isFinished,
+        year: Math.trunc(asNumber(row.year)),
+        periodStart: dateOnly(row.period_start),
+        periodEnd: dateOnly(row.period_end),
+        title: asString(row.title),
+        summary: nullableString(row.summary),
+        report: status === "published" ? (row.report ?? null) : null,
+        grandTotal: asNumber(row.grand_total),
+        currency: asString(row.currency) || "USD",
+        error: nullableString(row.error),
+        refusalReason: nullableString(row.refusal_reason),
+        approvedByUserId: nullableString(row.approved_by_user_id),
+        createdAt: timestamp(row.created_at) ?? "",
+        updatedAt: timestamp(row.updated_at) ?? "",
+        publishedAt: timestamp(row.published_at),
+      };
+      return ok(payload);
+    },
+  );
+
+  server.registerTool(
+    "approve_report",
+    {
+      title: "Approve a sales report",
+      description:
+        "Sends the approval event for one sales report in the signed-in admin's company. Only a current admin can approve. The Workflow re-checks in the database that the approver is still an admin and the report's starter is still a member right before publishing; if either has lost the right, the run ends as refused.",
+      inputSchema: approveReportInputSchema,
+      outputSchema: approveReportOutputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ reportId: rawReportId }) => {
+      const reportId = rawReportId.trim();
+      if (reportId === "") return noReport(reportId);
+
+      const workflow = env.GENERATE_SALES_REPORT;
+      if (!workflow) {
+        return toolError(
+          "The GENERATE_SALES_REPORT Workflow binding is not configured. Add it in wrangler.jsonc and try again.",
+        );
+      }
+
+      if (tenant.role !== "admin") {
+        return toolError("403 Forbidden: Admin role required to approve reports.");
+      }
+
+      let approverRole: string | null;
+      try {
+        approverRole = await memberRole(env, tenant.orgId, tenant.userId);
+      } catch {
+        return toolError(
+          "Could not re-check your admin membership. Try again; if it keeps failing, check the D1 auth tables.",
+        );
+      }
+      if (approverRole !== "admin") {
+        return toolError("403 Forbidden: Admin role required to approve reports.");
+      }
+
+      let runInfo: { userId: string; status: string } | null;
+      try {
+        runInfo = await withTenant(tenant, env, async (db) => {
+          const rows = await db.query(
+            `SELECT user_id, status
+               FROM sales.reports
+              WHERE org_id = $1 AND report_id = $2
+              LIMIT 1`,
+            [tenant.orgId, reportId],
+          );
+          const first = rows[0];
+          if (!first) return null;
+          return {
+            userId: asString(first.user_id),
+            status: asString(first.status),
+          };
+        });
+      } catch (error) {
+        return databaseError(error);
+      }
+
+      if (!runInfo) return noReport(reportId);
+      if (runInfo.status !== "waiting_for_approval") {
+        return toolError(
+          runInfo.status === "published"
+            ? "That report has already been published."
+            : `That report is not waiting for approval (status: ${runInfo.status || "unknown"}).`,
+        );
+      }
+
+      let starterRole: string | null;
+      try {
+        starterRole = await memberRole(env, tenant.orgId, runInfo.userId);
+      } catch {
+        return toolError(
+          "Could not re-check the report starter's membership. Try again; if it keeps failing, check the D1 auth tables.",
+        );
+      }
+      if (starterRole === null) {
+        return toolError(
+          "The user who started this report is no longer a member of the company, so it was not published.",
+        );
+      }
+
+      try {
+        const instance = await workflow.get(reportId);
+        await instance.sendEvent({
+          type: APPROVAL_EVENT_TYPE,
+          payload: {
+            approverUserId: tenant.userId,
+            approvedAt: new Date().toISOString(),
+            approvalEventId: crypto.randomUUID(),
+          },
+        });
+      } catch (error) {
+        console.error(
+          "Could not send sales report approval",
+          error instanceof Error ? error.name : "UnknownError",
+        );
+        return toolError(
+          "The approval event could not be sent. Check get_report_status; if the report is still waiting, try again.",
+        );
+      }
+
+      const payload = {
+        reportId,
+        accepted: true,
+        status: "approval_sent" as const,
+        eventType: APPROVAL_EVENT_TYPE,
+      };
+      return ok(payload);
+    },
+  );
+}
