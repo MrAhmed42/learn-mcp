@@ -1,0 +1,86 @@
+# Local development values for step 08. Copy this file to .dev.vars and fill in
+# real values. .dev.vars is ignored by Git; never commit real secrets, and never
+# put production credentials in either file.
+
+# ---------------------------------------------------------------------------
+# Better Auth (auth data lives in D1, bound in wrangler.jsonc)
+# ---------------------------------------------------------------------------
+
+# Random 32-byte secret used to sign sessions and tokens.
+# Generate one with: npx @better-auth/cli secret
+BETTER_AUTH_SECRET=
+
+# Base URL of the Worker. Use the deployed https URL in production.
+BETTER_AUTH_URL=http://localhost:8788
+
+# ---------------------------------------------------------------------------
+# Shared tier: most companies, shared tables with row-level security
+# ---------------------------------------------------------------------------
+
+# Owner connection string for the shared Neon database (the step-07 branch).
+# Offline migrations and seeds use this role, because only the owner may change
+# the schema. This is the same DATABASE_URL name the step-06 scripts read.
+# Never commit the real value.
+DATABASE_URL=
+
+# Least-privilege connector connection string for the shared database. Wrangler
+# passes this to the HYPERDRIVE binding during `wrangler dev`, so the Worker
+# runs as the stockroom_connector role (no BYPASSRLS) instead of the owner.
+# Never commit the real value.
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=
+
+# ---------------------------------------------------------------------------
+# Enterprise tier: one dedicated Neon database per company
+# ---------------------------------------------------------------------------
+
+# Owner connection string for the enterprise company's dedicated Neon database.
+# Offline migrations and seeds use this role. Never commit the real value.
+ENTERPRISE_DATABASE_URL=
+
+# Least-privilege connector connection string for the enterprise database.
+# Wrangler passes this to the HYPERDRIVE_ENTERPRISE binding during
+# `wrangler dev`. Never commit the real value.
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE=
+
+# ---------------------------------------------------------------------------
+# KV and tenant router (local development)
+# ---------------------------------------------------------------------------
+
+# Workers KV needs no local secret. Declare the per-company settings cache as a
+# kv_namespaces binding in wrangler.jsonc; Wrangler simulates it under
+# .wrangler/ automatically.
+#
+# The tenant router reads each company's tier and database binding name from the
+# tenant_routing table in D1 (the control plane), applied with
+# migrations/0002_tenant_routing.sql. It needs no environment variable either.
+# The optional defaults below are only for local experiments; delete them if
+# your tenant module hardcodes the binding names.
+# TENANT_SHARED_BINDING=HYPERDRIVE
+# TENANT_ENTERPRISE_BINDING=HYPERDRIVE_ENTERPRISE
+# TENANT_DEFAULT_TIER=shared
+
+# ---------------------------------------------------------------------------
+# Workers AI embeddings (step 08)
+# ---------------------------------------------------------------------------
+
+# The Worker embeds text with bge-m3 through the AI binding declared in
+# wrangler.jsonc, so it needs no secret. The offline `npm run embed` script
+# calls the same model over the Workers AI REST API, which needs an account ID
+# and an API token with the "Workers AI: Run" permission. Never commit either.
+CLOUDFLARE_ACCOUNT_ID=
+CLOUDFLARE_API_TOKEN=
+
+# Set to true to use the deterministic test embedder. It makes no network
+# calls, so unit tests and CI can run offline. Leave false (or unset) for the
+# measured run with the real bge-m3 model.
+USE_TEST_EMBEDDER=false
+
+# The two companies whose sales policies `npm run embed` seeds. Use two real,
+# different organization IDs from your bootcamp. The script stores Company A in
+# the shared database and Company B in the enterprise database by default.
+POLICY_ORG_A=
+POLICY_ORG_B=
+
+# Tier used for Company B. "enterprise" reads ENTERPRISE_DATABASE_URL;
+# "shared" reads DATABASE_URL. Defaults to enterprise.
+# COMPANY_B_TIER=enterprise

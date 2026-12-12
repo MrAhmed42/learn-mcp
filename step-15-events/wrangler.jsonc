@@ -1,0 +1,112 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "learn-mcp-step-15",
+	"main": "src/index.ts",
+	// Workers AI provides bge-m3, the embeddings model the Worker calls to turn
+	// passages, product descriptions and questions into 1,024-number vectors.
+	"ai": {
+		"binding": "AI",
+		"remote": true
+	},
+	"compatibility_date": "2026-12-10",
+	"vars": {
+		// Public base URL for this Worker's Better Auth endpoints (not a secret).
+		// `resolveBaseUrl` falls back to the request origin, but organization
+		// tools throw "not configured" without BETTER_AUTH_URL, so keep it here
+		// rather than passing it to a single `wrangler deploy --var` invocation.
+		"BETTER_AUTH_URL": "https://learn-mcp-step-15.mrahmed42.workers.dev"
+	},
+	// `@modelcontextprotocol/core` imports `zod/v4` while `better-auth` imports
+	// `zod`. Left alone, esbuild bundles both entry points and can run the MCP
+	// schema module before Zod's lazy class is initialised, crashing the Worker
+	// at startup with "ZodLazy is not a constructor". Point both specifiers at
+	// the same CommonJS build so exactly one zod module is bundled.
+	"alias": {
+		"zod": "./node_modules/zod/index.cjs",
+		"zod/v4": "./node_modules/zod/index.cjs"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			// Shared Better Auth + tenant registry database.
+			"database_name": "learn-mcp-step-07-auth",
+			"database_id": "71228bbd-1a46-45f4-8e18-b304b7ed2dc4"
+		}
+	],
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			// Shared-tier Neon branch (step-08) with query caching disabled.
+			"id": "bd7a90309d424dfab9b89f212b3b84c4"
+		},
+		{
+			"binding": "HYPERDRIVE_ENTERPRISE",
+			// Enterprise-tier Neon branch (step-08-enterprise) with query caching disabled.
+			"id": "e8376243fe1446879e9ae686bafe6206"
+		}
+	],
+	"kv_namespaces": [
+		{
+			"binding": "TENANT_KV",
+			// Per-company settings cache under org:<orgId>:settings.
+			"id": "58b528b52f9e487aa0c0c86912fd0462",
+			"remote": true
+		}
+	],
+	// `USER_STATE` is one Durable Object per signed-in user. It holds the draft
+	// order and the write-tool rate-limit counter so those reads and writes are
+	// strongly consistent, while the /mcp handler itself stays stateless.
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "USER_STATE",
+				"class_name": "UserState"
+			}
+		]
+	},
+	// A Durable Object class must be declared in a migration before first use.
+	// New classes use SQLite-backed storage; `UserState` only uses the key-value
+	// storage API, so there is nothing else to configure.
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": ["UserState"]
+		}
+	],
+	// Step 13: durable multi-stage sales reports. The Workflow runs in this
+	// same Worker; `GENERATE_SALES_REPORT` is the binding MCP tools use.
+	// Step 15 uses a unique workflow name so it does not steal step 14's.
+	"workflows": [
+		{
+			"binding": "GENERATE_SALES_REPORT",
+			"name": "generate_sales_report_step15",
+			"class_name": "GenerateSalesReportWorkflow"
+		}
+	],
+	// Keep the step-12 producer so `bulk_import_orders` still works, but do NOT
+	// re-declare an `order-imports` consumer: step-12's deployed Worker remains
+	// the single consumer for that shared queue. A second consumer here would
+	// steal step-12 traffic.
+	// Step 15 adds its own `stockroom-events` queue for domain events. This
+	// Worker is the producer and the consumer for that queue only.
+	"queues": {
+		"producers": [
+			{
+				"binding": "ORDER_IMPORTS",
+				"queue": "order-imports"
+			},
+			{
+				"binding": "EVENTS",
+				"queue": "stockroom-events"
+			}
+		],
+		"consumers": [
+			{
+				"queue": "stockroom-events",
+				"max_batch_size": 10,
+				"max_batch_timeout": 5,
+				"max_retries": 5
+			}
+		]
+	}
+}
