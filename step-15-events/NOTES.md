@@ -40,4 +40,4 @@ Per the MCP Events extension (`io.modelcontextprotocol/events`) and client suppo
 
 - Claude screenshot: `step-15-events/claude.png` (showing `order.created` event `0b8ed8c9-0848-4565-8aac-da42332a736c` for order `ORD-4d3ea653-6e69-44ef-8737-9a23f191af03` with envelope and payload)
 - ChatGPT screenshot: `step-15-events/chatgpt.png` (showing `list_recent_events` returning `order.created` event `0b8ed8c9-0848-4565-8aac-da42332a736c` for order `ORD-4d3ea653-6e69-44ef-8737-9a23f191af03` with payload)
-- Project defence video (up to 5 minutes): `[https://youtu.be/wIsedFdgohI]`
+- Project defence video (up to 5 minutes): `https://youtu.be/wIsedFdgohI`
