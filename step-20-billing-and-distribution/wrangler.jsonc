@@ -1,0 +1,337 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "learn-mcp-step-20",
+	"main": "src/index.ts",
+	// Workers AI provides bge-m3, the embeddings model the Worker calls to turn
+	// passages, product descriptions and questions into 1,024-number vectors.
+	"ai": {
+		"binding": "AI",
+		"remote": true
+	},
+	"compatibility_date": "2026-12-10",
+	// Step 19: keep full request/tool traces in Workers Observability for release
+	// verification and rollback checks. Custom spans come from `cloudflare:workers`.
+	"observability": {
+		"enabled": true,
+		"head_sampling_rate": 1
+	},
+	"vars": {
+		// Public base URL for this Worker's Better Auth endpoints (not a secret).
+		// Set per environment to the matching workers.dev or custom domain URL.
+		"BETTER_AUTH_URL": "https://learn-mcp-step-20.mrahmed42.workers.dev",
+		"APP_ENV": "dev"
+	},
+	// `@modelcontextprotocol/core` imports `zod/v4` while `better-auth` imports
+	// `zod`. Left alone, esbuild bundles both entry points and can run the MCP
+	// schema module before Zod's lazy class is initialised, crashing the Worker
+	// at startup with "ZodLazy is not a constructor". Point both specifiers at
+	// the same CommonJS build so exactly one zod module is bundled.
+	"alias": {
+		"zod": "./node_modules/zod/index.cjs",
+		"zod/v4": "./node_modules/zod/index.cjs"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			// Shared Better Auth + tenant registry database (reused; not recreated).
+			"database_name": "learn-mcp-step-07-auth",
+			"database_id": "71228bbd-1a46-45f4-8e18-b304b7ed2dc4"
+		}
+	],
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			// Shared-tier Neon branch (step-08) with query caching disabled. Reused.
+			"id": "bd7a90309d424dfab9b89f212b3b84c4"
+		},
+		{
+			"binding": "HYPERDRIVE_ENTERPRISE",
+			// Enterprise-tier Neon branch (step-08-enterprise) with query caching disabled. Reused.
+			"id": "e8376243fe1446879e9ae686bafe6206"
+		}
+	],
+	"kv_namespaces": [
+		{
+			"binding": "TENANT_KV",
+			// Per-company settings cache under org:<orgId>:settings. Reused.
+			"id": "58b528b52f9e487aa0c0c86912fd0462",
+			"remote": true
+		}
+	],
+	// `USER_STATE` is one Durable Object per signed-in user. It holds the draft
+	// order and the write-tool rate-limit counter so those reads and writes are
+	// strongly consistent, while the /mcp handler itself stays stateless.
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "USER_STATE",
+				"class_name": "UserState"
+			}
+		]
+	},
+	// A Durable Object class must be declared in a migration before first use.
+	// New classes use SQLite-backed storage; `UserState` only uses the key-value
+	// storage API, so there is nothing else to configure.
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": ["UserState"]
+		}
+	],
+	// Step 13: durable multi-stage sales reports. The Workflow runs in this
+	// same Worker; `GENERATE_SALES_REPORT` is the binding MCP tools use.
+	// Step 19 uses unique workflow names per environment so it does not steal
+	// earlier steps' runs while those Workers are still being graded.
+	"workflows": [
+		{
+			"binding": "GENERATE_SALES_REPORT",
+			"name": "generate_sales_report_step20",
+			"class_name": "GenerateSalesReportWorkflow"
+		}
+	],
+	// Keep the step-12 producer so `bulk_import_orders` still works, but do NOT
+	// re-declare an `order-imports` consumer: step-12's deployed Worker remains
+	// the single consumer for that shared queue. A second consumer here would
+	// steal step-12 traffic.
+	// Step 15's deployed Worker remains the consumer for `stockroom-events`.
+	// This Worker only produces events, so it never takes step 15's messages.
+	"queues": {
+		"producers": [
+			{
+				"binding": "ORDER_IMPORTS",
+				"queue": "order-imports"
+			},
+			{
+				"binding": "EVENTS",
+				"queue": "stockroom-events"
+			}
+		]
+	},
+	// Separate dev/staging/production environments. Each deploys as its own
+	// Worker (no earlier step overwritten) with its own BETTER_AUTH_URL and
+	// secrets. Shared D1/KV/Hyperdrive/Queue/DO/AI bindings are reused by
+	// instruction for this bootcamp step; production isolation would use
+	// separate resource IDs per environment.
+	// Wrangler does NOT inherit top-level bindings into named environments, so
+	// each env explicitly repeats the bindings it needs.
+	"env": {
+		"dev": {
+			"name": "learn-mcp-step-20-dev",
+			"vars": {
+				"BETTER_AUTH_URL": "https://learn-mcp-step-20-dev.mrahmed42.workers.dev",
+				"APP_ENV": "dev"
+			},
+			"ai": {
+				"binding": "AI",
+				"remote": true
+			},
+			"d1_databases": [
+				{
+					"binding": "DB",
+					// Shared Better Auth + tenant registry database (reused; not recreated).
+					"database_name": "learn-mcp-step-07-auth",
+					"database_id": "71228bbd-1a46-45f4-8e18-b304b7ed2dc4"
+				}
+			],
+			"hyperdrive": [
+				{
+					"binding": "HYPERDRIVE",
+					// Shared-tier Neon branch (step-08) with query caching disabled. Reused.
+					"id": "bd7a90309d424dfab9b89f212b3b84c4"
+				},
+				{
+					"binding": "HYPERDRIVE_ENTERPRISE",
+					// Enterprise-tier Neon branch (step-08-enterprise) with query caching disabled. Reused.
+					"id": "e8376243fe1446879e9ae686bafe6206"
+				}
+			],
+			"kv_namespaces": [
+				{
+					"binding": "TENANT_KV",
+					// Per-company settings cache under org:<orgId>:settings. Reused.
+					"id": "58b528b52f9e487aa0c0c86912fd0462",
+					"remote": true
+				}
+			],
+			"durable_objects": {
+				"bindings": [
+					{
+						"name": "USER_STATE",
+						"class_name": "UserState"
+					}
+				]
+			},
+			"migrations": [
+				{
+					"tag": "v1",
+					"new_sqlite_classes": ["UserState"]
+				}
+			],
+			"queues": {
+				"producers": [
+					{
+						"binding": "ORDER_IMPORTS",
+						"queue": "order-imports"
+					},
+					{
+						"binding": "EVENTS",
+						"queue": "stockroom-events"
+					}
+				]
+			},
+			"workflows": [
+				{
+					"binding": "GENERATE_SALES_REPORT",
+					"name": "generate_sales_report_step20_dev",
+					"class_name": "GenerateSalesReportWorkflow"
+				}
+			]
+		},
+		"staging": {
+			"name": "learn-mcp-step-20-staging",
+			"vars": {
+				"BETTER_AUTH_URL": "https://learn-mcp-step-20-staging.mrahmed42.workers.dev",
+				"APP_ENV": "staging"
+			},
+			"ai": {
+				"binding": "AI",
+				"remote": true
+			},
+			"d1_databases": [
+				{
+					"binding": "DB",
+					// Shared Better Auth + tenant registry database (reused; not recreated).
+					"database_name": "learn-mcp-step-07-auth",
+					"database_id": "71228bbd-1a46-45f4-8e18-b304b7ed2dc4"
+				}
+			],
+			"hyperdrive": [
+				{
+					"binding": "HYPERDRIVE",
+					// Shared-tier Neon branch (step-08) with query caching disabled. Reused.
+					"id": "bd7a90309d424dfab9b89f212b3b84c4"
+				},
+				{
+					"binding": "HYPERDRIVE_ENTERPRISE",
+					// Enterprise-tier Neon branch (step-08-enterprise) with query caching disabled. Reused.
+					"id": "e8376243fe1446879e9ae686bafe6206"
+				}
+			],
+			"kv_namespaces": [
+				{
+					"binding": "TENANT_KV",
+					// Per-company settings cache under org:<orgId>:settings. Reused.
+					"id": "58b528b52f9e487aa0c0c86912fd0462",
+					"remote": true
+				}
+			],
+			"durable_objects": {
+				"bindings": [
+					{
+						"name": "USER_STATE",
+						"class_name": "UserState"
+					}
+				]
+			},
+			"migrations": [
+				{
+					"tag": "v1",
+					"new_sqlite_classes": ["UserState"]
+				}
+			],
+			"queues": {
+				"producers": [
+					{
+						"binding": "ORDER_IMPORTS",
+						"queue": "order-imports"
+					},
+					{
+						"binding": "EVENTS",
+						"queue": "stockroom-events"
+					}
+				]
+			},
+			"workflows": [
+				{
+					"binding": "GENERATE_SALES_REPORT",
+					"name": "generate_sales_report_step20_staging",
+					"class_name": "GenerateSalesReportWorkflow"
+				}
+			]
+		},
+		"production": {
+			"name": "learn-mcp-step-20",
+			"vars": {
+				"BETTER_AUTH_URL": "https://learn-mcp-step-20.mrahmed42.workers.dev",
+				"APP_ENV": "production"
+			},
+			// Custom domain (configure in Cloudflare dashboard, then uncomment):
+			// "routes": [{ "pattern": "mcp.stockroom.example.com", "custom_domain": true }],
+			"ai": {
+				"binding": "AI",
+				"remote": true
+			},
+			"d1_databases": [
+				{
+					"binding": "DB",
+					// Shared Better Auth + tenant registry database (reused; not recreated).
+					"database_name": "learn-mcp-step-07-auth",
+					"database_id": "71228bbd-1a46-45f4-8e18-b304b7ed2dc4"
+				}
+			],
+			"hyperdrive": [
+				{
+					"binding": "HYPERDRIVE",
+					// Shared-tier Neon branch (step-08) with query caching disabled. Reused.
+					"id": "bd7a90309d424dfab9b89f212b3b84c4"
+				},
+				{
+					"binding": "HYPERDRIVE_ENTERPRISE",
+					// Enterprise-tier Neon branch (step-08-enterprise) with query caching disabled. Reused.
+					"id": "e8376243fe1446879e9ae686bafe6206"
+				}
+			],
+			"kv_namespaces": [
+				{
+					"binding": "TENANT_KV",
+					// Per-company settings cache under org:<orgId>:settings. Reused.
+					"id": "58b528b52f9e487aa0c0c86912fd0462",
+					"remote": true
+				}
+			],
+			"durable_objects": {
+				"bindings": [
+					{
+						"name": "USER_STATE",
+						"class_name": "UserState"
+					}
+				]
+			},
+			"migrations": [
+				{
+					"tag": "v1",
+					"new_sqlite_classes": ["UserState"]
+				}
+			],
+			"queues": {
+				"producers": [
+					{
+						"binding": "ORDER_IMPORTS",
+						"queue": "order-imports"
+					},
+					{
+						"binding": "EVENTS",
+						"queue": "stockroom-events"
+					}
+				]
+			},
+			"workflows": [
+				{
+					"binding": "GENERATE_SALES_REPORT",
+					"name": "generate_sales_report_step20_production",
+					"class_name": "GenerateSalesReportWorkflow"
+				}
+			]
+		}
+	}
+}

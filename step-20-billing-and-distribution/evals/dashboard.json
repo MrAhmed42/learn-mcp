@@ -1,0 +1,26 @@
+{
+  "description": "Step 19 dashboard evals. Realistic manager prompts mapped to compose_dashboard intent and the Dashboard widget.",
+  "model": "claude-sonnet-4-5",
+  "cases": [
+    {"id":"overview-q4","persona":"sales manager","prompt":"Show me a sales overview for 2025-10-01 to 2025-12-31.","expected":{"tool":"compose_dashboard","arguments":{"intent":"sales_overview","dateFrom":"2025-10-01","dateTo":"2025-12-31"},"widget":"ui://stockroom/dashboard.html"}},
+    {"id":"overview-last-quarter","persona":"sales manager","prompt":"How did we do last quarter? Give me the headline numbers.","expected":{"tool":"compose_dashboard","arguments":{"intent":"sales_overview"},"widget":"ui://stockroom/dashboard.html"}},
+    {"id":"trend-forecast","persona":"sales manager","prompt":"Show me last quarter's sales forecast as a trend.","expected":{"tool":"compose_dashboard","arguments":{"intent":"revenue_trend"},"widget":"ui://stockroom/dashboard.html"}},
+    {"id":"trend-year","persona":"sales manager","prompt":"Show revenue by month for 2025.","expected":{"tool":"compose_dashboard","arguments":{"intent":"revenue_trend","dateFrom":"2025-01-01","dateTo":"2025-12-31"},"widget":"ui://stockroom/dashboard.html"}},
+    {"id":"top-products","persona":"sales manager","prompt":"Which products brought in the most revenue?","expected":{"tool":"compose_dashboard","arguments":{"intent":"top_products"},"widget":"ui://stockroom/dashboard.html"}},
+    {"id":"top-products-window","persona":"sales manager","prompt":"Top products for 2025-01-01 to 2025-03-31.","expected":{"tool":"compose_dashboard","arguments":{"intent":"top_products","dateFrom":"2025-01-01","dateTo":"2025-03-31"},"widget":"ui://stockroom/dashboard.html"}},
+    {"id":"top-customers","persona":"sales manager","prompt":"Who are our top customers by revenue?","expected":{"tool":"compose_dashboard","arguments":{"intent":"top_customers"},"widget":"ui://stockroom/dashboard.html"}},
+    {"id":"top-customers-window","persona":"sales manager","prompt":"Show top customers between 2025-04-01 and 2025-06-30.","expected":{"tool":"compose_dashboard","arguments":{"intent":"top_customers","dateFrom":"2025-04-01","dateTo":"2025-06-30"},"widget":"ui://stockroom/dashboard.html"}},
+    {"id":"recent-orders","persona":"sales rep","prompt":"Show me the most recent orders.","expected":{"tool":"compose_dashboard","arguments":{"intent":"recent_orders"},"widget":"ui://stockroom/dashboard.html"}},
+    {"id":"recent-orders-limit","persona":"sales rep","prompt":"Show the latest 5 orders.","expected":{"tool":"compose_dashboard","arguments":{"intent":"recent_orders","limit":5},"widget":"ui://stockroom/dashboard.html"}},
+    {"id":"draft-review","persona":"sales rep","prompt":"What's in my draft order right now?","expected":{"tool":"compose_dashboard","arguments":{"intent":"draft_review"},"widget":"ui://stockroom/dashboard.html"}},
+    {"id":"draft-status","persona":"sales rep","prompt":"Can you show my current draft before I submit it?","expected":{"tool":"compose_dashboard","arguments":{"intent":"draft_review"},"widget":"ui://stockroom/dashboard.html"}},
+    {"id":"import-status","persona":"sales manager","prompt":"How is my latest bulk order import doing?","expected":{"tool":"compose_dashboard","arguments":{"intent":"import_status"},"widget":"ui://stockroom/dashboard.html"}},
+    {"id":"import-failures","persona":"sales manager","prompt":"Did my CSV order import finish, and were there any failed rows?","expected":{"tool":"compose_dashboard","arguments":{"intent":"import_status"},"widget":"ui://stockroom/dashboard.html"}},
+    {"id":"report-status","persona":"sales manager","prompt":"What's the status of the latest sales report?","expected":{"tool":"compose_dashboard","arguments":{"intent":"report_status"},"widget":"ui://stockroom/dashboard.html"}},
+    {"id":"report-approval","persona":"admin","prompt":"Is there a sales report waiting for approval?","expected":{"tool":"compose_dashboard","arguments":{"intent":"report_status"},"widget":"ui://stockroom/dashboard.html"}},
+    {"id":"monthly-review","persona":"sales manager","prompt":"Give me a monthly sales review for 2025-11-01 to 2025-11-30.","expected":{"tool":"compose_dashboard","arguments":{"intent":"monthly_review","dateFrom":"2025-11-01","dateTo":"2025-11-30"},"widget":"ui://stockroom/dashboard.html"}},
+    {"id":"monthly-review-plain","persona":"sales manager","prompt":"Run a monthly review for last month and highlight what changed.","expected":{"tool":"compose_dashboard","arguments":{"intent":"monthly_review"},"widget":"ui://stockroom/dashboard.html"}},
+    {"id":"policy-discount","persona":"staff","prompt":"What is our company policy on discounts?","expected":{"tool":"compose_dashboard","arguments":{"intent":"policy_lookup","question":"*"},"widget":"ui://stockroom/dashboard.html"}},
+    {"id":"policy-returns","persona":"staff","prompt":"Do we have a policy about returns or damaged goods?","expected":{"tool":"compose_dashboard","arguments":{"intent":"policy_lookup","question":"*"},"widget":"ui://stockroom/dashboard.html"}}
+  ]
+}
